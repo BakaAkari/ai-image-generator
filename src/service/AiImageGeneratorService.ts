@@ -559,7 +559,7 @@ export class AiImageGeneratorService extends Service {
     }
     if (modelMapping?.modelId) {
       displayInfo.modelId = modelMapping.modelId
-      displayInfo.modelDescription = modelMapping.suffix || modelMapping.modelId
+      displayInfo.modelDescription = modelMapping.modelId
     }
 
     return { requestContext, displayInfo, generationCost }

@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.6.11] - 2026-09-09
+
+### 修复
+
+- **「开始生成」状态卡片显示真实模型 ID**：此前 `- 模型｜gpt` 显示的是命令后缀（`modelMapping.suffix`），多 mapping 共享后缀或后缀名与模型不符时会误导。现 `displayInfo.modelDescription` 固定取 `modelMapping.modelId`（如 `gpt-image-2.5-sunburst`）。
+
+### 验证
+
+- `tsc` clean；全量测试通过；生产容器更新后由 Kari 实测确认状态卡片显示模型 ID。
+
+
 ## [2.6.10] - 2026-09-09
 
 ### 新增
