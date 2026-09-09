@@ -31,6 +31,45 @@ describe('resolveContract', () => {
     }
   })
 
+  test('gpt-image-2.5 sunburst/flare resolve to inherited 2.5 generate contract', () => {
+    for (const modelId of ['gpt-image-2.5-sunburst', 'gpt-image-2.5-flare']) {
+      const result = resolveContract({
+        modelId,
+        supplier: 'newapi',
+        protocol: 'openai',
+        operation: 'text-to-image',
+      })
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.contract.id).toBe('newapi.openai.gpt-image-2.5.generate')
+        // 继承自 gpt-image-2 契约的参数面
+        expect(result.contract.openai?.supportsN).toBe(true)
+        expect(result.contract.openai?.maxN).toBe(4)
+        expect(result.contract.openai?.size?.fixedSizes).toContain('1024x1024')
+        expect(result.contract.openai?.qualities).toContain('high')
+      }
+    }
+  })
+
+  test('gpt-image-2.5 sunburst resolves to inherited 2.5 edit contract', () => {
+    const result = resolveContract({
+      modelId: 'gpt-image-2.5-sunburst',
+      supplier: 'newapi',
+      protocol: 'openai',
+      operation: 'image-edit',
+    })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.contract.id).toBe('newapi.openai.gpt-image-2.5.edit')
+      expect(result.contract.openai?.contentType).toBe('multipart/form-data')
+    }
+  })
+
+  test('gpt-image-2.5 generate contract is retrievable by id', () => {
+    expect(getContractById('newapi.openai.gpt-image-2.5.generate')).toBeDefined()
+    expect(getContractById('newapi.openai.gpt-image-2.5.edit')).toBeDefined()
+  })
+
   test('newapi OpenAI image-edit for gpt-image-2 resolves to edit contract with multipart', () => {
     const result = resolveContract({
       modelId: 'gpt-image-2',

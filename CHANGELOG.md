@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.6.10] - 2026-09-09
+
+### 新增
+
+- **gpt-image-2.5 系列契约（flare / sunburst）**：newapi 网关新上架的 `gpt-image-2.5-sunburst` / `gpt-image-2.5-flare` 此前因契约注册表无条目被 fail-closed 拦截（"模型在 text-to-image 操作下没有可用契约"）。现以同系列继承方式挂到 gpt-image-2 契约（generate + edit），继承其 size/quality/n/background 参数面。
+
+### 验证
+
+- **真实探针**（api.openlux.ai `/v1/images/generations`，gpt-image-2.5-sunburst）：最小请求与 `size=1024x1024 + quality=high` 均 HTTP 200；响应 `data[0].b64_json`；`usage.input_tokens/output_tokens` 字段齐全（per-token 精确结算可用）。
+- 契约注册表新增 3 条断言测试（generate 继承参数面 / edit multipart / getContractById）。
+- `tsc` clean；全量 `622 passed`。
+
+
 ## [2.6.9] - 2026-09-02
 
 ### 修复

@@ -79,6 +79,21 @@ const NEWAPI_OPENAI_GPT_IMAGE_2_C_GENERATE: ImageContract = {
 }
 
 /**
+ * 云雾 GPT Image 2.5（flare / sunburst）——同系列继承 gpt-image-2 契约。
+ * 2026-09-09 真实探针验证（api.openlux.ai /v1/images/generations）：
+ * - 最小请求（仅 model+prompt+n）与 size=1024x1024+quality=high 均 HTTP 200；
+ * - 响应 data[0].b64_json，usage 含 input_tokens/output_tokens（per-token 精确结算字段齐全）。
+ * size/quality/n/background 等其余参数面继承自 gpt-image-2 契约，未逐项探针；
+ * 若后续实测发现差异，应拆出独立契约而不是继续放宽继承。
+ */
+const NEWAPI_OPENAI_GPT_IMAGE_2_5_GENERATE: ImageContract = {
+  ...NEWAPI_OPENAI_GPT_IMAGE_2_GENERATE,
+  id: 'newapi.openai.gpt-image-2.5.generate',
+  modelIds: ['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'],
+  label: 'newapi GPT Image 2.5 generate',
+}
+
+/**
  * 云雾 GPT Image 2 编辑 —— Apifox 5427167/446294920。
  * 页面 parameters 表明确 multipart，请求内容类型固定为 multipart/form-data。
  * Apifox JSON schema 把大量字段列为 required 属于文档内部矛盾，实施以页面 parameters 为准。
@@ -118,6 +133,17 @@ const NEWAPI_OPENAI_GPT_IMAGE_2_EDIT: ImageContract = {
     moderations: ['low', 'auto'],
     requiresReferenceImage: true,
   },
+}
+
+/**
+ * 云雾 GPT Image 2.5 编辑 —— 同系列继承 gpt-image-2 edit 契约（multipart/form-data）。
+ * 未经独立探针验证；目录 routes 声明支持 image-edit，故按同系列放行。
+ */
+const NEWAPI_OPENAI_GPT_IMAGE_2_5_EDIT: ImageContract = {
+  ...NEWAPI_OPENAI_GPT_IMAGE_2_EDIT,
+  id: 'newapi.openai.gpt-image-2.5.edit',
+  modelIds: ['gpt-image-2.5-flare', 'gpt-image-2.5-sunburst'],
+  label: 'newapi GPT Image 2.5 edit',
 }
 
 /**
@@ -425,7 +451,9 @@ const NEWAPI_MJ_BLEND: ImageContract = {
 const ALL_CONTRACTS: ImageContract[] = [
   NEWAPI_OPENAI_GPT_IMAGE_2_GENERATE,
   NEWAPI_OPENAI_GPT_IMAGE_2_C_GENERATE,
+  NEWAPI_OPENAI_GPT_IMAGE_2_5_GENERATE,
   NEWAPI_OPENAI_GPT_IMAGE_2_EDIT,
+  NEWAPI_OPENAI_GPT_IMAGE_2_5_EDIT,
   NEWAPI_OPENAI_GPT_IMAGE_1_GENERATE,
   NEWAPI_QWEN_IMAGE_MAX_GENERATE,
   NEWAPI_GROK_IMAGINE_GENERATE,
