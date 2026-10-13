@@ -87,6 +87,28 @@ describe('queryLogQuotaByRequestId', () => {
     expect(called).toBe(false)
   })
 
+  test('openlux 真实格式：request_id 嵌套在 item.other JSON 字符串中时精确命中对应条目（不误取 list[0]）', async () => {
+    const fetchLike = (async () => fakeResponse({
+      data: {
+        items: [
+          {
+            quota: 22451,
+            group: 'Discounted-Banana-2',
+            other: JSON.stringify({ request_id: 'req-4k-latest', model_price: 0.436 }),
+          },
+          {
+            quota: 6652,
+            group: 'Discounted-Banana-2',
+            other: JSON.stringify({ request_id: 'req-1k-target', model_price: 0.12923 }),
+          },
+        ],
+      },
+    })) as unknown as typeof fetch
+
+    const result = await queryLogQuotaByRequestId(CREDS, 'req-1k-target', { fetchLike })
+    expect(result).toEqual({ quota: 6652, group: 'Discounted-Banana-2' })
+  })
+
   test('quota 非数值 → null', async () => {
     const fetchLike = (async () => fakeResponse({
       data: { items: [{ quota: 'oops', request_id: 'req-abc' }] },

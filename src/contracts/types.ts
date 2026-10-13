@@ -127,6 +127,8 @@ export interface ImageContract {
   method: 'POST' | 'GET'
   /** 契约打到的具体模型 id（catalog 侧 id）。'*' 表示与该协议匹配的任意模型。 */
   modelIds: string[] | '*'
+  /** 可选的模型家族正则模式（优先级低于精确 modelIds、高于 '*' 通配）。 */
+  modelPatterns?: RegExp[]
   /** 协议专属能力。OpenAI / Gemini / MJ 三选一填写。 */
   openai?: OpenAiOpCapability
   gemini?: GeminiOpCapability

@@ -214,6 +214,112 @@ describe('resolveContract', () => {
     expect(grok?.openai?.size?.fixedSizes).not.toContain('auto')
   })
 
+
+  test('gemini-nano-banana-2.1 and gemini-3.1-flash-image resolve to 3-pro generate/edit contracts (1K/2K/4K)', () => {
+    for (const modelId of [
+      'gemini-nano-banana-2.1',
+      'gemini-3.1-flash-image',
+      'gemini-3.1-flash-image-preview',
+      'gemini-nano-banana-2.2', // future family match
+      'gemini-3.2-flash-image', // future family match
+    ]) {
+      const gen = resolveContract({
+        modelId,
+        supplier: 'newapi',
+        protocol: 'gemini',
+        operation: 'text-to-image',
+      })
+      expect(gen.ok).toBe(true)
+      if (gen.ok) {
+        expect(gen.contract.id).toBe('newapi.gemini.3-pro.generate')
+        expect(gen.contract.gemini?.imageConfig.imageSizes).toEqual(['1K', '2K', '4K'])
+      }
+      const edit = resolveContract({
+        modelId,
+        supplier: 'newapi',
+        protocol: 'gemini',
+        operation: 'image-edit',
+      })
+      expect(edit.ok).toBe(true)
+      if (edit.ok) {
+        expect(edit.contract.id).toBe('newapi.gemini.3-pro.edit')
+        expect(edit.contract.gemini?.imageConfig.enabled).toBe(false)
+      }
+    }
+  })
+
+  test('gemini-3.1-flash-lite-image resolves to lite generate contract (1K only, rejects 2K/4K)', () => {
+    for (const modelId of ['gemini-3.1-flash-lite-image', 'gemini-3.2-flash-lite-image']) {
+      const gen = resolveContract({
+        modelId,
+        supplier: 'newapi',
+        protocol: 'gemini',
+        operation: 'text-to-image',
+      })
+      expect(gen.ok).toBe(true)
+      if (gen.ok) {
+        expect(gen.contract.id).toBe('newapi.gemini.lite.generate')
+        expect(gen.contract.gemini?.imageConfig.imageSizes).toEqual(['1K'])
+      }
+    }
+  })
+
+  test('gpt-image-2.5-flare-c / sunburst-c resolve to c-specific generate contract (supportsN=false)', () => {
+    for (const modelId of ['gpt-image-2.5-flare-c', 'gpt-image-2.5-sunburst-c', 'gpt-image-2.6-turbo-c']) {
+      const gen = resolveContract({
+        modelId,
+        supplier: 'newapi',
+        protocol: 'openai',
+        operation: 'text-to-image',
+      })
+      expect(gen.ok).toBe(true)
+      if (gen.ok) {
+        expect(gen.contract.id).toBe('newapi.openai.gpt-image-2-c.generate')
+        expect(gen.contract.openai?.supportsN).toBe(false)
+      }
+    }
+  })
+
+  test('doubao-seedream / flux / wan / vidu / z-image-turbo resolve to safe OpenAI fallback contract (1k fixed, no auto)', () => {
+    for (const modelId of [
+      'doubao-seedream-3-0-t2i-250415',
+      'doubao-seedream-5-0-pro-260628',
+      'flux-1.1-pro',
+      'wan2.7-image-pro',
+      'vidu-image-q2',
+      'z-image-turbo',
+      'brand-new-future-image-model',
+    ]) {
+      const gen = resolveContract({
+        modelId,
+        supplier: 'newapi',
+        protocol: 'openai',
+        operation: 'text-to-image',
+      })
+      expect(gen.ok).toBe(true)
+      if (gen.ok) {
+        expect(gen.contract.id).toBe('newapi.openai.fallback.generate')
+        expect(gen.contract.openai?.supportsN).toBe(false)
+        expect(gen.contract.openai?.size?.fixedSizes).not.toContain('auto')
+        expect(gen.contract.openai?.size?.fixedSizes).toContain('1024x1024')
+      }
+    }
+  })
+
+  test('future unknown gemini model resolves to safe Gemini fallback contract', () => {
+    const gen = resolveContract({
+      modelId: 'gemini-4-ultra-image',
+      supplier: 'newapi',
+      protocol: 'gemini',
+      operation: 'text-to-image',
+    })
+    expect(gen.ok).toBe(true)
+    if (gen.ok) {
+      expect(gen.contract.id).toBe('newapi.gemini.fallback.generate')
+      expect(gen.contract.gemini?.imageConfig.imageSizeOptional).toBe(true)
+    }
+  })
+
   test('getContractById returns known contract or undefined', () => {
     expect(getContractById('newapi.mj.imagine')?.protocol).toBe('mj')
     expect(getContractById('nonexistent-contract-id')).toBeUndefined()

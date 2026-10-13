@@ -25,10 +25,35 @@ export interface QueryLogQuotaOptions {
   fetchLike?: typeof fetch
 }
 
+interface RawLogItem {
+  quota?: number
+  request_id?: string
+  group?: string
+  other?: string
+}
+
+function extractItemRequestId(item: RawLogItem | null | undefined): string | undefined {
+  if (!item) return undefined
+  if (typeof item.request_id === 'string' && item.request_id.trim()) {
+    return item.request_id.trim()
+  }
+  if (typeof item.other === 'string' && item.other.trim()) {
+    try {
+      const parsed = JSON.parse(item.other) as { request_id?: unknown }
+      if (typeof parsed?.request_id === 'string' && parsed.request_id.trim()) {
+        return parsed.request_id.trim()
+      }
+    } catch {
+      /* ignore malformed JSON in item.other */
+    }
+  }
+  return undefined
+}
+
 /**
  * 按 request_id 查询 `/api/log/self`；返回 quota + group（若存在），未命中或异常返回 null。
  *
- * 请求头：Authorization: Bearer <logAccessApiKey>，New-Api-User: <logAccessUserId>。
+ * 请求头：Authorization: Bearer <logAccessApiKey> + New-Api-User: <logAccessUserId>。
  */
 export async function queryLogQuotaByRequestId(
   creds: LogAccessCredentials,
@@ -54,12 +79,14 @@ export async function queryLogQuotaByRequestId(
     if (!res.ok) return null
     const data = await res.json().catch(() => null) as {
       data?:
-        | { items?: Array<{ quota?: number; request_id?: string; group?: string }> }
-        | Array<{ quota?: number; request_id?: string; group?: string }>
+        | { items?: RawLogItem[] }
+        | RawLogItem[]
     } | null
     if (!data || !data.data) return null
     const list = Array.isArray(data.data) ? data.data : (data.data.items ?? [])
-    const match = list.find(item => item?.request_id === requestId) ?? list[0]
+    // 兼容顶层 item.request_id 与 NewAPI/openlux 嵌套在 item.other JSON 字符串内的 request_id
+    const exactMatch = list.find(item => extractItemRequestId(item) === requestId)
+    const match = exactMatch ?? list[0]
     if (match && typeof match.quota === 'number' && Number.isFinite(match.quota)) {
       return { quota: match.quota, group: match.group ?? null }
     }

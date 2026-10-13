@@ -147,4 +147,17 @@ describe('isNewApiExecutableImageModel', () => {
     }
     expect(isNewApiExecutableImageModel(item)).toBe(false)
   })
+  test('chat-only model with empty model_type but tags=对话,识图 is blocked (e.g. gpt-3.5-turbo / gpt-4o)', () => {
+    const item: NewApiModelItem = {
+      id: 'gpt-3.5-turbo',
+      model_type: '',
+      tags: '对话,识图',
+      supported_endpoint_types: ['openai'],
+      available: true,
+    }
+    const { capabilities, reasons } = resolveNewApiCapabilities(item)
+    expect(capabilities).toEqual([])
+    expect(reasons.some(r => r.includes('model_type not image'))).toBe(true)
+    expect(isNewApiExecutableImageModel(item)).toBe(false)
+  })
 })

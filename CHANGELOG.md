@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.6.12] - 2026-10-13
+
+### 新增
+
+- **接入 `gemini-nano-banana-2.1` 与 `gemini-3.1-flash-*` 系列契约 + 契约注册表三级自动匹配**：
+  - 经 openlux 真实探针验证（1K/2K/4K/图生图），将 `gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3.1-flash-image-preview` 接入支持 `1K/2K/4K` 的 Gemini 3 Pro 生成与编辑契约。
+  - 新增 `newapi.gemini.lite.generate`（仅 `1K`）契约，覆盖 `gemini-3.1-flash-lite-image`（探针确认 `2K` 报 400）。
+  - 契约注册表升级为「精确 `modelIds` → 家族正则 `modelPatterns` → 协议最小安全集 `'*'` 兜底」三级匹配：自动覆盖 `gpt-image-2.5-*-c`、`gpt-image-1.5`/`1-mini`、`qwen-image-3.0`/`2.0`、`grok-imagine-image-2.0`/`quality`、`doubao-seedream-*`、`flux-*`、`wan2.7-*`、`vidu-*`、`z-image-turbo` 及未来新上架模型，无需每次手动发版。
+
+### 修复
+
+- **修复 `/api/log/self` 日志真源查询未解析 `item.other` 内 `request_id` 导致误取首条日志的 Bug**：NewAPI 日志项的 `request_id` 嵌套在 `item.other` JSON 字符串中，`queryLogQuotaByRequestId` 现同时兼容顶层与 `item.other.request_id` 精确匹配。
+- **拦截无 `model_type` 的纯对话模型混入可执行生图目录**：对 `model_type` 为空但 `tags` 仅为对话/识图/检索/音视频的模型（如 `gpt-3.5-turbo`、`gpt-4o-2024-08-06`）执行阻断。
+
+### 验证
+
+- `tsc` clean；全量 `58 files / 629 passed`；openlux 真实探针与生产容器热更新验证通过。
+
+
 ## [2.6.11] - 2026-09-09
 
 ### 修复

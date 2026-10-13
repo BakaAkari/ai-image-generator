@@ -51,7 +51,14 @@ function blockReasonsFromEndpoints(endpoints: string[]): string[] {
 function blockReasonsFromModelType(item: NewApiModelItem): string[] {
   const reasons: string[] = []
   const type = (item.model_type ?? '').trim()
-  if (type && !isImageModelType(type)) reasons.push(`model_type not image: ${type}`)
+  if (type && !isImageModelType(type)) {
+    reasons.push(`model_type not image: ${type}`)
+    return reasons
+  }
+  const tags = (item.tags ?? '').trim()
+  if (!type && tags && /对话|检索|向量|音视频|语音/i.test(tags) && !/绘图|绘画|图像|图片|image/i.test(tags)) {
+    reasons.push(`model_type not image: ${tags}`)
+  }
   return reasons
 }
 
