@@ -358,8 +358,8 @@ export class GenerationPricingUnavailableError extends Error {
 }
 
 /**
- * @deprecated 不再用于运行时定价。保留兼容 bridge 调用，返回宽裕预留积分。
- * 新定价使用 `computePostGenerationCost` 基于 usage.total_tokens 计算。
+ * @deprecated 不再用于运行时定价。桥接已改走 service/generation-pricing（与命令 / 向导同口径）；
+ * 本函数仅作无模型映射时的兜底，返回宽裕预留积分。
  */
 export function calculateGenerationCost(params: CalculateGenerationCostParams): GenerationCost {
   const numImages = normalizePositiveInteger(params.numImages, 1)

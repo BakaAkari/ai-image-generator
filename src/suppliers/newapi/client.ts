@@ -74,8 +74,8 @@ export class NewApiClient implements ImageSupplierAdapter<SupplierRawSnapshot<Ne
   }
 
   /**
-   * 读余额位移法用的累计消耗（USD 口径）。返回 null 表示读失败或字段缺失。
-   * 用于计费探测：before/after 差值即真实成本，不依赖对供应商内部公式的理解。
+   * 读累计消耗（USD 口径）。返回 null 表示读失败或字段缺失。
+   * 仅用于面板展示与 settlement-audit 日志的 before/after delta 审计，不参与结算（计费探测已移除）。
    */
   async getBalance(signal?: AbortSignal): Promise<{ totalUsageUsd: number | null; fetchedAt: number; error?: string }> {
     const url = this.buildUsageUrl()

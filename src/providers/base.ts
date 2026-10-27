@@ -9,7 +9,7 @@ import {
   TimeoutError,
   normalizeProviderError,
 } from './errors.js'
-import { sanitizeError } from './utils.js'
+import { sanitizeError, sanitizeString } from './utils.js'
 import type {
   BaseProviderOptions,
   ImageGeneratedCallback,
@@ -141,13 +141,23 @@ export abstract class BaseImageProvider implements ImageProvider {
             err.code,
             err.statusCode ?? '-',
             err.retryable,
-            err.message,
+            sanitizeString(err.message),
             safeStringify(err.context),
           )
         },
         ...retryOptions,
       }
     )
+  }
+
+  /**
+   * 非幂等调用（生成 / 编辑 / MJ submit）：上游已受理的请求在超时或 5xx 后重发会造成
+   * 供应商重复计费，因此只对 429（上游明确拒绝、未计费）重试，其余错误直接抛出。
+   */
+  protected async callApiOnce<T>(fn: () => Promise<T>): Promise<T> {
+    return this.callApi(fn, {
+      shouldRetry: (err: ProviderError) => err instanceof RateLimitError,
+    })
   }
 
   /**

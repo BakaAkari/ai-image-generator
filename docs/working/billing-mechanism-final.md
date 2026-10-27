@@ -39,6 +39,8 @@
 3. **能观测的用观测**：同步结算用实际路由（x-routing-group）；探测优先走日志 API（`/api/log/self`），退化到余额位移 /100
 4. **不能观测的用边界**：预扣用真上界；无头模型结算用保守政策 + 封顶告警
 
+> **2026-10-20 勘误**：第 4.2 / 4.3 / 4.5 节与第 5 节中涉及「探测」（probe、余额位移法、`probeApiKey` / `probeReserveMargin` / `modelCostProbes`）的内容已在 v2.6.x 代码中移除（`src/config/migration.ts` 会清理这些遗留字段）。现行预扣只用公式上界；现行结算优先级为 **simple 固定积分 → 日志真源（`/api/log/self`）→ 实际路由公式链 → ratioOverride → default → 1**。余额位移读数仅在 `settlement-audit` 日志中作 `delta` 审计，不参与结算。命令 / 向导 / ChatLuna / YesImBot 共用 `src/service/generation-pricing.ts`。
+
 ### 4.2 预扣（闸门，不是价格）
 - 表真模型：`max(enable_groups 全表倍率) × 单价`（配 `mapping.ratioOverride` 可精确到路由）
 - per-token：`token 估算 × tokenRatio × 上界倍率 / quotaPerUnit`

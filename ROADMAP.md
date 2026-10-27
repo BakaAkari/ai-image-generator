@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Current package version: `2.6.1`.
-- Current line: v2.6.x 完成定价双模式收敛（auto / simple）、simple 固定积分接入真实结算链路、qwen / grok 图像契约接入、日志真源精确结算（Gemini 路由分组捕获修复）、grok / qwen 真实计价对账（与平台后台一致），以及 UI 收尾（保存后自动刷新 + 布局对齐）。详见 `CHANGELOG.md`。
+- Current package version: `2.6.14` (2026-10-27).
+- Current line: v2.6.x 完成定价双模式收敛（auto / simple）、simple 固定积分接入真实结算链路、qwen / grok 图像契约接入、日志真源精确结算（Gemini 路由分组捕获修复）、grok / qwen 真实计价对账（与平台后台一致），以及 UI 收尾（保存后自动刷新 + 布局对齐）；`2.6.2` ~ `2.6.14` 继续补齐 aka-tools 鉴权、双模式 tab / 模型映射编辑器统一、结算读数 request-scoped 化、detail 诊断日志与引导向导修复。详见 `CHANGELOG.md`。
 - Current UI model: aka-tools 管理页（总览统计 / 供应商凭证 / 模型目录 / 模型映射 / 模型定价 / 运营 / 预设）+ ChatLuna 桥接 + YesImBot 桥接 + 交互模式配置；页头「自动模式 / 简易模式」切换，浮动工具条保存（自动刷新）。
 - Current contract coverage（implemented, contract-driven）:
   - `newapi.mj.imagine`（文生图 + 参考图垫图，`/mj/submit/imagine`）

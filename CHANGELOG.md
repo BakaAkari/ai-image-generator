@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.6.14] - 2026-10-27
+
+> 从 `feat/console-redesign` 分支单独 cherry-pick 的 P0 / P1 修复（dca3c24），先于控制台改版发布。背景见 `plans/aka-ai-image-generator-system-review-2026-10-20.md`（全系统审查）。
+
+### 修复
+
+- **严重：ChatLuna / YesImBot 桥接按固定 200 积分/张扣费**。桥接此前用已废弃的 `calculateGenerationCost`（固定 200）预扣，结算时不传 `actualCost`，`UserManager` 回退到预扣单价，导致 AI 对话入口与命令入口对同一模型扣费完全不同。现抽出 `src/service/generation-pricing.ts` 作为命令 / 向导 / 桥接共享的计价实现：预扣 = simple 固定积分 / auto 目录上界；结算 = simple 固定积分 → 日志真源 → 实际路由公式链。桥接通过 `service.estimateGenerationCost` / `service.settleGeneration` 走同一口径，auto 模式目录未就绪时 fail-closed。编排器改为调用同一模块（行为不变）。
+- **严重：生成请求超时 / 5xx 后被自动重发，造成供应商重复计费**。`BaseImageProvider.callApi` 默认重试 2 次且超时可重试，生成 / 编辑 / MJ submit 都会被重发。新增 `callApiOnce`：非幂等调用只对 429 重试；MJ `/fetch` 轮询保留原重试策略。
+- **安全：console `get-model-ranking` / `get-overview-stats` 监听器无鉴权**。plugin-auth 把缺少 `authority` 的监听器视为公开，未登录 WebSocket 客户端可读取用户 ID / 余额 / 消耗。两者补 `authority: 4`，并加测试锁定所有监听器都要求 authority 4。
+- **安全：aka-tools `get-state` 明文下发全部 API key / `logAccessApiKey` / extraHeaders**。下发前统一脱敏（`****...尾4位`），保存时 `mergeConfig` 识别脱敏串回填运行态真实值，覆盖 providerSettings、顶层遗留字段、`logAccessApiKey` 与 header 表；新 header 键与新 key 原样写入。
+- **安全：Gemini API key 以 query 参数发送并可能进入重试日志**。改为 `x-goog-api-key` 请求头；`callApi` 重试日志的 `message` 统一走 `sanitizeString`。
+
+### 文档
+
+- 审查报告新增「文档与注释漂移」：计费探测子系统已移除，`docs/working/billing-mechanism-final.md` 第 4.2 / 4.3 / 4.5 节与 README「探测表」措辞、`src/index.ts` / `src/suppliers/newapi/client.ts` 相关注释已失效；本次同步修正 README 措辞、源码注释，并在设计文档对应小节标注已废弃。
+
+### 验证
+
+- `tsc` clean；新增 4 个测试文件（共享计价 / 密钥脱敏往返 / 非幂等不重试 + Gemini 头 / console 鉴权与脱敏）。
+- 本地 koishi-app 同步部署与启动烟测通过；全量测试 62 files 通过（含 2.6.13 向导隔离用例）。
 ## [2.6.13] - 2026-10-27
 
 计划文档：`plans/aka-ai-image-generator-wizard-channel-isolation.md`（工作区级）。潜在版本影响：patch。

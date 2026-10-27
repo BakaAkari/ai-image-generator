@@ -218,7 +218,7 @@ export class OpenAIProvider extends BaseImageProvider {
         )
       }
 
-      const response = await this.callApi<OpenAIImageHttpResponse>(() =>
+      const response = await this.callApiOnce<OpenAIImageHttpResponse>(() =>
         (this.ctx.http as unknown as {
           (url: string, config: Record<string, unknown>): Promise<OpenAIImageHttpResponse>
         })(endpoint, {
@@ -315,7 +315,7 @@ export class OpenAIProvider extends BaseImageProvider {
         )
       }
 
-      const response = await this.callApi<OpenAIImageHttpResponse>(() =>
+      const response = await this.callApiOnce<OpenAIImageHttpResponse>(() =>
         (this.ctx.http as unknown as {
           (url: string, config: Record<string, unknown>): Promise<OpenAIImageHttpResponse>
         })(endpoint, {

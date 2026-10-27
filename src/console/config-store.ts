@@ -91,6 +91,13 @@ export function mergeConfig(current: Config, incoming: Partial<Config>): Config 
     const incomingValue = filtered[field]
     if (isMaskedSecret(incomingValue)) next[field] = current[field]
   }
+  for (const field of TOP_LEVEL_SECRET_FIELDS) {
+    const incomingValue = (filtered as any)[field]
+    if (isMaskedSecret(incomingValue)) (next as any)[field] = (current as any)[field]
+  }
+  if ((filtered as any).openaiCompatibleExtraHeaders) {
+    (next as any).openaiCompatibleExtraHeaders = restoreMaskedHeaders((current as any).openaiCompatibleExtraHeaders, (filtered as any).openaiCompatibleExtraHeaders)
+  }
   return next
 }
 
@@ -118,6 +125,10 @@ function mergeSavedWithBootstrap(bootstrap: Config, saved: Partial<Config>): Con
     const incomingValue = savedBusiness[field]
     if (incomingValue === undefined || isMaskedSecret(incomingValue)) next[field] = bootstrap[field]
   }
+  for (const field of TOP_LEVEL_SECRET_FIELDS) {
+    const incomingValue = (savedBusiness as any)[field]
+    if (isMaskedSecret(incomingValue)) (next as any)[field] = (bootstrap as any)[field]
+  }
   return next
 }
 
@@ -139,7 +150,66 @@ function mergeProviderSettings(
     const incomingValue = incoming?.[field]
     if (isMaskedSecret(incomingValue)) next[field] = current?.[field]
   }
+  if (incoming?.openaiCompatibleExtraHeaders) {
+    next.openaiCompatibleExtraHeaders = restoreMaskedHeaders(current?.openaiCompatibleExtraHeaders, incoming.openaiCompatibleExtraHeaders)
+  }
   return next
+}
+
+/** 顶层敏感字段（不在 providerSettings 内）。 */
+const TOP_LEVEL_SECRET_FIELDS = ['logAccessApiKey'] as const
+
+/** 脱敏展示：保留尾 4 位便于辨认；短值统一 `***`。isMaskedSecret 必须能识别该格式。 */
+export function maskSecretValue(value: unknown): string {
+  if (typeof value !== 'string' || !value) return ''
+  return value.length > 8 ? `****...${value.slice(-4)}` : '***'
+}
+
+function maskHeaderValues(headers: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!headers || typeof headers !== 'object') return headers
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) out[key] = maskSecretValue(value)
+  return out
+}
+
+/**
+ * 下发到浏览器前脱敏：provider apiKey、logAccessApiKey、extraHeaders 值。
+ * 返回新对象，不修改运行态 config。
+ */
+export function maskConfigSecrets(config: Config): Config {
+  const next = cloneConfig(config)
+  for (const field of SECRET_FIELDS) {
+    if (typeof (next as any)[field] === 'string' && (next as any)[field]) (next as any)[field] = maskSecretValue((next as any)[field])
+  }
+  for (const field of TOP_LEVEL_SECRET_FIELDS) {
+    if (typeof (next as any)[field] === 'string' && (next as any)[field]) (next as any)[field] = maskSecretValue((next as any)[field])
+  }
+  if ((next as any).openaiCompatibleExtraHeaders) {
+    (next as any).openaiCompatibleExtraHeaders = maskHeaderValues((next as any).openaiCompatibleExtraHeaders)
+  }
+  if (next.providerSettings) {
+    for (const field of SECRET_FIELDS) {
+      const value = next.providerSettings[field]
+      if (typeof value === 'string' && value) next.providerSettings[field] = maskSecretValue(value)
+    }
+    if (next.providerSettings.openaiCompatibleExtraHeaders) {
+      next.providerSettings.openaiCompatibleExtraHeaders = maskHeaderValues(next.providerSettings.openaiCompatibleExtraHeaders)
+    }
+  }
+  return next
+}
+
+/** 合并 header 表：值为脱敏串时回填 current 中同名 header 的真实值。 */
+function restoreMaskedHeaders(
+  current: Record<string, string> | undefined,
+  incoming: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!incoming || typeof incoming !== 'object') return incoming
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(incoming)) {
+    out[key] = isMaskedSecret(value) && current && typeof current[key] === 'string' ? current[key] : value
+  }
+  return out
 }
 
 export function isMaskedSecret(value: unknown): value is string {

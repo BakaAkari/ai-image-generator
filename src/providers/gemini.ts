@@ -137,7 +137,7 @@ export class GeminiProvider extends BaseImageProvider {
     const allImages: string[] = []
     for (let i = 0; i < numImages; i++) {
       try {
-        const response = await this.callApi<{ data?: unknown; headers?: { get?: (name: string) => string | null } }>(() =>
+        const response = await this.callApiOnce<{ data?: unknown; headers?: { get?: (name: string) => string | null } }>(() =>
           (
             this.ctx.http as unknown as {
               (url: string, config: Record<string, unknown>): Promise<{ data?: unknown; headers?: { get?: (name: string) => string | null } }>
@@ -145,8 +145,8 @@ export class GeminiProvider extends BaseImageProvider {
           )(endpoint, {
             method: 'POST',
             data: requestData,
-            headers: { 'Content-Type': 'application/json' },
-            params: { key: this.apiKey },
+            // API key 走请求头而非 query：避免 key 进入 URL（错误信息 / 代理访问日志）
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
             timeout: this.getTimeoutMs(),
           })
         )

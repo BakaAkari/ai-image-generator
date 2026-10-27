@@ -143,7 +143,7 @@ export async function apply(ctx: Context, config: Config) {
   // 3b. 动态模型目录 —— 按激活供应商拉取模型清单 + 计价
   const catalog = new ImageCatalogService(ctx, logger, dataDir)
 
-  // 目录只负责模型与 route；运行时自动定价完全读取 config.modelCostProbes。
+  // 目录负责模型、route 与计价参数（pricing / group_ratio）；运行时定价读取目录快照，详见 service/generation-pricing。
   //
   // route 选择按 operation 精确匹配：文生图 → text-to-image；图生图/合成图 → image-edit
   // （若模型未声明 image-edit route，则回退到能表达图生图能力的 text-to-image / image-to-image）。
@@ -152,6 +152,9 @@ export async function apply(ctx: Context, config: Config) {
     const model = catalog.current?.models.find(m => m.id === modelId)
     return selectRouteForOperation(model, operation ?? 'text-to-image')
   }
+  // 桥接（ChatLuna / YesImBot）预扣与结算读取同一份目录快照与日志真源凭据，与命令 / 向导同口径。
+  service.pricingCatalogLookup = () => catalog.current
+  service.logAccessCredentialsLookup = () => getLogAccessCredentials()
 
   // 3c. 日志真源结算凭据（可选）：配置后 MJ 等逐任务结算模型按 request_id
   //     查 /api/log/self 拿权威 quota。resolveCredentials 后置声明，此处通过

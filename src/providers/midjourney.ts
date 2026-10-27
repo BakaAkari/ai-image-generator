@@ -223,7 +223,7 @@ export class MjProvider extends BaseImageProvider {
       )
     }
 
-    const raw = await this.callApi<{ data: unknown; headers?: { get: (name: string) => string | null } }>(() =>
+    const raw = await this.callApiOnce<{ data: unknown; headers?: { get: (name: string) => string | null } }>(() =>
       (this.ctx.http as unknown as {
         (url: string, config: Record<string, unknown>): Promise<{ data: unknown; headers?: { get: (name: string) => string | null } }>
       })(endpoint, {
@@ -271,7 +271,7 @@ export class MjProvider extends BaseImageProvider {
       )
     }
 
-    const raw = await this.callApi<{ data: unknown; headers?: { get: (name: string) => string | null } }>(() =>
+    const raw = await this.callApiOnce<{ data: unknown; headers?: { get: (name: string) => string | null } }>(() =>
       (this.ctx.http as unknown as {
         (url: string, config: Record<string, unknown>): Promise<{ data: unknown; headers?: { get: (name: string) => string | null } }>
       })(endpoint, {

@@ -17,6 +17,7 @@ import { buildConsoleState } from './view-model.js'
 import { buildOverviewStats } from './overview-stats.js'
 import { deriveConfigFromSnapshot } from '../services/config-autopilot.js'
 import { resolveEffectiveMode } from '../shared/effective-mode.js'
+import { maskConfigSecrets } from './config-store.js'
 
 export interface ConsoleServiceDeps {
   ctx: Context
@@ -38,7 +39,8 @@ export function registerConsoleService(deps: ConsoleServiceDeps) {
   consoleService.addListener('image-generator/get-state', async () => {
     const snapshot = catalog.current
     const billing = catalog.billingInfo
-    const state = buildConsoleState(getConfig(), snapshot ? {
+    // 密钥 / extraHeaders 脱敏后下发；保存时 mergeConfig 识别脱敏串并回填运行态真实值
+    const state = buildConsoleState(maskConfigSecrets(getConfig()), snapshot ? {
       supplier: snapshot.supplier,
       fetchedAt: snapshot.fetchedAt,
       error: snapshot.error,
@@ -100,13 +102,13 @@ export function registerConsoleService(deps: ConsoleServiceDeps) {
     const service = deps.service
     if (!service) return { totalRequests: 0, totalImages: 0, modelCounts: {}, topModel: null }
     return await service.getModelUsageStats()
-  })
+  }, { authority: 4 })
 
   consoleService.addListener('image-generator/get-overview-stats', async () => {
     const service = deps.service
     if (!service) return buildOverviewStats([])
     return await service.getOverviewStats()
-  })
+  }, { authority: 4 })
 
   consoleService.addListener('image-generator/refresh-catalog', async () => {
     await refreshCatalog()

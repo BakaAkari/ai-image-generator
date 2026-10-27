@@ -11,6 +11,9 @@ import { Service } from 'koishi'
 import type { Config, ProviderSettingsConfig } from '../shared/config.js'
 import type { GenerationCost } from '../shared/billing.js'
 import { computePostGenerationCost, formatCredits, scaleGenerationCost } from '../shared/billing.js'
+import { computeSettlementCost, estimateReservationCost } from './generation-pricing.js'
+import type { PricingCatalogSnapshot } from './generation-pricing.js'
+import type { LogAccessCredentials } from '../services/log-quota.js'
 import type {
   GeneratedImageRecord,
   GenerationDisplayInfo,
@@ -466,6 +469,91 @@ export class AiImageGeneratorService extends Service {
     return this.userManager.settleReservation(requestId, actualImages, commandName, this.pluginConfig, evidence, modelId)
   }
 
+  /** 按 requestContext（suffix 优先，其次 modelId）定位映射；与编排器预扣 / 结算查找口径一致。 */
+  resolveMappingForRequest(requestContext?: ImageRequestContext): ModelMappingConfig | undefined {
+    const suffix = requestContext?.modelSuffix
+    const modelId = requestContext?.modelId ?? ''
+    return (this.pluginConfig.modelMappings ?? []).find(m => suffix ? m.suffix === suffix : m.modelId === modelId)
+  }
+
+  /**
+   * 预授权估价（桥接入口用）：simple 按映射固定积分；auto 按目录上界；与命令 / 向导同口径。
+   * auto 模式且目录尚未就绪时抛 GenerationPricingUnavailableError（fail-closed，避免按兜底值预扣）。
+   */
+  estimateGenerationCost(numImages: number, requestContext?: ImageRequestContext): GenerationCost {
+    const mapping = this.resolveMappingForRequest(requestContext)
+    const modelId = requestContext?.modelId ?? mapping?.modelId ?? ''
+    return estimateReservationCost({
+      config: this.pluginConfig,
+      catalog: this.pricingCatalogLookup?.() ?? null,
+      modelId,
+      mapping,
+      numImages,
+      requireCatalogForAuto: true,
+      fallback: this.calculateGenerationCost(numImages, requestContext),
+    })
+  }
+
+  /**
+   * 后生成结算（桥接入口用）：simple 固定积分 → 日志真源 → 公式链，然后按交付张数 settle。
+   * 评估结果写入 evidence.actualCost，UserManager 不再回退到预扣单价。
+   */
+  async settleGeneration(
+    requestId: string,
+    commandName: string,
+    requestContext: ImageRequestContext | undefined,
+    result: ProviderImagesResult,
+    deliveredImages: number = result.images.length,
+  ) {
+    const mapping = this.resolveMappingForRequest(requestContext)
+    const modelId = requestContext?.modelId ?? mapping?.modelId ?? ''
+    const settlement = await computeSettlementCost({
+      config: this.pluginConfig,
+      catalog: this.pricingCatalogLookup?.() ?? null,
+      modelId,
+      mapping,
+      usage: result.usage,
+      routingGroup: result.routingGroup,
+      requestId: result.requestId,
+      logCredentials: this.logAccessCredentialsLookup?.() ?? null,
+      onLogLookupError: error => {
+        this.pluginLogger.warn('log-quota lookup failed model=%s requestId=%s: %s', modelId, result.requestId ?? '-', error instanceof Error ? error.message : String(error))
+      },
+    })
+    this.pluginLogger.info(
+      'settlement-audit entry=%s model=%s pricingType=%s totalTokens=%s routingGroup=%s ratioOverride=%s actualRatio=%s source=%s requestId=%s logQuota=%s supplierCredits=%s actualCost=%s delivered=%d',
+      commandName,
+      modelId,
+      settlement.pricingType,
+      result.usage.totalTokens ?? '-',
+      result.routingGroup ?? '-',
+      settlement.settleOverride ?? '-',
+      settlement.actualRatio,
+      settlement.settleKind,
+      result.requestId ?? '-',
+      settlement.logSourceQuota ?? '-',
+      settlement.supplierCredits,
+      settlement.actualCost,
+      deliveredImages,
+    )
+    return this.userManager.settleReservation(
+      requestId,
+      deliveredImages,
+      commandName,
+      this.pluginConfig,
+      {
+        routeId: requestContext?.routeId ?? null,
+        modelId: modelId || null,
+        usageTokens: result.usage.totalTokens,
+        actualCost: settlement.actualCost,
+        settleKind: settlement.settleKind,
+        routingGroup: result.routingGroup,
+        logQuota: settlement.logSourceQuota,
+      },
+      modelId || undefined,
+    )
+  }
+
   getModelUsageStats() {
     return this.userManager.getModelUsageStats()
   }
@@ -494,6 +582,10 @@ export class AiImageGeneratorService extends Service {
 
   /** 目录 route 查询（由 index.ts 注入）；唯一协议来源。 */
   public catalogRouteLookup: CatalogRouteLookup | undefined
+  /** 计价目录快照访问器（入口注入）：桥接预扣 / 结算与编排器共用同一份目录。 */
+  public pricingCatalogLookup: (() => PricingCatalogSnapshot | null) | undefined
+  /** 日志真源凭据访问器（入口注入）：配置 logAccessApiKey/UserId 后按 request_id 查 /api/log/self。 */
+  public logAccessCredentialsLookup: (() => LogAccessCredentials | null) | undefined
 
   /**
    * 后生成定价构建：使用慷慨预留金额（200 平台积分）替代预计算成本。

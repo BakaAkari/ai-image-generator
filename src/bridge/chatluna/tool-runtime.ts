@@ -9,7 +9,7 @@
 
 import { h } from 'koishi'
 
-import { calculateGenerationCost } from '../../shared/billing.js'
+import type { GenerationCost } from '../../shared/billing.js'
 import { AI_GENERATOR_TOOL_DEFINITIONS } from '../../shared/chatluna-tool-definitions.js'
 import type { Config } from '../../shared/config.js'
 import type {
@@ -118,12 +118,13 @@ async function runGenerateImageTool(
       }
     }
 
-    const { images } = await aiGenerator.requestProviderImages(
+    const providerResult = await aiGenerator.requestProviderImages(
       providerPrompt,
       [],
       generationCost.numImages,
       requestContext,
     )
+    const { images } = providerResult
     await sendGeneratedImages(session, images)
     aiGenerator.rememberGeneratedImages({
       session: session as any,
@@ -143,7 +144,7 @@ async function runGenerateImageTool(
       })
     }
 
-    await aiGenerator.settleReservation(requestId, images.length, 'aigc_generate_image', { routeId: requestContext.routeId ?? null, modelId: requestContext.modelId ?? null })
+    await aiGenerator.settleGeneration(requestId, 'aigc_generate_image', requestContext, providerResult)
 
     return formatToolJson({
       ok: true,
@@ -185,12 +186,13 @@ async function runEditImageTool(
       }
     }
 
-    const { images } = await aiGenerator.requestProviderImages(
+    const providerResult = await aiGenerator.requestProviderImages(
       providerPrompt,
       imageUrls,
       generationCost.numImages,
       requestContext,
     )
+    const { images } = providerResult
     await sendGeneratedImages(session, images)
     aiGenerator.rememberGeneratedImages({
       session: session as any,
@@ -216,7 +218,7 @@ async function runEditImageTool(
       })
     }
 
-    await aiGenerator.settleReservation(requestId, images.length, 'aigc_edit_image', { routeId: requestContext.routeId ?? null, modelId: requestContext.modelId ?? null })
+    await aiGenerator.settleGeneration(requestId, 'aigc_edit_image', requestContext, providerResult)
 
     return formatToolJson({
       ok: true,
@@ -265,12 +267,13 @@ async function runStylePresetTool(
       return formatToolError(reservation.message || '积分不足。')
     }
 
-    const { images } = await aiGenerator.requestProviderImages(
+    const providerResult = await aiGenerator.requestProviderImages(
       providerPrompt,
       imageUrls,
       generationCost.numImages,
       requestContext,
     )
+    const { images } = providerResult
     await sendGeneratedImages(session, images)
     aiGenerator.rememberGeneratedImages({
       session: session as any,
@@ -280,7 +283,7 @@ async function runStylePresetTool(
       stylePreset: preset.commandName,
     })
 
-    const usage = await aiGenerator.settleReservation(requestId, images.length, preset.commandName, { routeId: requestContext.routeId ?? null, modelId: requestContext.modelId ?? null })
+    const usage = await aiGenerator.settleGeneration(requestId, preset.commandName, requestContext, providerResult)
 
     return formatToolJson({
       ok: true,
@@ -434,12 +437,13 @@ async function runDynamicStyleTool(
       return formatToolError(reservation.message || '积分不足。')
     }
 
-    const { images } = await aiGenerator.requestProviderImages(
+    const providerResult = await aiGenerator.requestProviderImages(
       providerPrompt,
       imageUrls,
       generationCost.numImages,
       requestContext,
     )
+    const { images } = providerResult
     await sendGeneratedImages(session, images)
     aiGenerator.rememberGeneratedImages({
       session: session as any,
@@ -449,7 +453,7 @@ async function runDynamicStyleTool(
       stylePreset: style.commandName,
     })
 
-    const usage = await aiGenerator.settleReservation(requestId, images.length, style.commandName, { routeId: requestContext.routeId ?? null, modelId: requestContext.modelId ?? null })
+    const usage = await aiGenerator.settleGeneration(requestId, style.commandName, requestContext, providerResult)
 
     return formatToolJson({
       ok: true,
@@ -474,7 +478,7 @@ function buildRequestContextAndCost(
   aiGenerator: AiImageGeneratorService,
   prompt?: string,
   operation: 'text-to-image' | 'image-edit' | 'compose-image' = 'text-to-image',
-): { requestContext: ImageRequestContext; generationCost: ReturnType<typeof calculateGenerationCost> } {
+): { requestContext: ImageRequestContext; generationCost: GenerationCost } {
   let numImages = config.defaultNumImages || 1
   if (typeof input.numImages === 'number' && Number.isFinite(input.numImages)) {
     numImages = Math.max(1, Math.min(4, Math.round(input.numImages)))
@@ -515,11 +519,8 @@ function buildRequestContextAndCost(
 
   requestContext.numImages = numImages
 
-  const generationCost = calculateGenerationCost({
-    numImages,
-    modelMapping,
-    config,
-  })
+  // 预扣口径与命令 / 向导一致：simple 固定积分 / auto 目录上界（service/generation-pricing）
+  const generationCost = aiGenerator.estimateGenerationCost(numImages, requestContext)
 
   return { requestContext, generationCost }
 }

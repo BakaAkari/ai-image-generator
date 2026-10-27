@@ -8,7 +8,8 @@
 
 ## 当前版本状态
 
-- 当前包版本：`2.6.1`。
+- 当前包版本：`2.6.14`（2026-10-27）。
+- `2.6.2` ~ `2.6.14` 增量：桥接计费与命令同口径、生成请求不再重发、console 监听器鉴权与密钥脱敏、向导按频道隔离；aka-tools 页面与 `get-state` 通道补鉴权；双模式统一顶栏 tab、模型映射改下拉选择、自动推导改为「建议 + 采纳」；结算读数 request-scoped 化消除并发串台；`logLevel: detail` 覆盖向导 / 编排全链路诊断；引导向导修复中间件回复丢失、补步骤前缀、图生图 style 预设先收图。详见 `CHANGELOG.md`。
 - 当前稳定能力：new-api（openlux）完整目录 / 计价 / route；OpenAI、Gemini、Midjourney（Imagine + Blend）、qwen-image-max、grok-imagine 契约精确到操作 / 模型；contract-driven 请求构建与参数补全；显式非法参数 fail-closed；**定价双模式（auto / simple）**：auto 从平台目录自动推导模型价格（USD → 人民币 → 积分 × 加成公式链）并支持日志真源精确结算，simple 为每模型固定积分（`creditCostPerImage`，盈亏自负）；auto 但凭据缺失 / 目录失败自动降级 simple（仅 UI 提示，不回写配置）；auto / guided / advanced 三种交互模式 + `interactionModeOverrides` 平台覆盖；`freePlatforms` 免计费平台绕过积分与试用（保留限流）；单模型每日免费；**动态倍率定价**（目录 `group_ratio` 表：预扣按 enable_groups 上界、结算按 `x-routing-group` 实际分组 + 日志真源优先）；Prompt presets（styles / styleGroups）+ 动态命令热重载；ChatLuna 桥接（5 个基础工具 + 每 style 动态工具 + 上下文注入）；YesImBot 桥接（5 个 AI Agent 工具）；aka-tools 总览 / 配置页（含用量统计）；`图像充值 @用户 人民币金额` 按 `creditsPerCny` 换算。
 - 已实现契约覆盖：newapi OpenAI image create / edit（openai 协议）、newapi Gemini generateContent（gemini 协议）、`newapi.mj.imagine`（文生图 + 参考图垫图）、`newapi.mj.blend`（合成图多图融合）、`newapi.openai.qwen-image-max.generate`（qwen-image-max 系列）、`newapi.openai.grok-imagine.generate`（grok-imagine-image 系列）、OpenAI 官方 create / edit、Gemini 官方 create / edit。
 - 目录级 fail-closed（未实现能力）：MJ Action / Describe / Modal / Upload、Kling 生图 / 多图生图 / 扩图、omni-image、图像识别。相关模型进入 `unsupported`，不会被路由到 provider。
@@ -103,7 +104,7 @@
 - 生成前在用户余额中真实冻结预计积分（预扣上界 = 模型单价 × enable_groups 最大分组倍率）；并发请求不能超卖同一余额。
 - 成功后按实际发送图片数结算（结算倍率 = 实际路由分组 `x-routing-group` 对应的 `group_ratio`，缺失回退 default → mapping.groupRatio；auto 模式日志真源优先）；未使用部分释放；失败、超时或未返回图片时全额释放。
 - reserve / settle / release 幂等，满足 `reserved = settled + released`；活动 hold 持久化到 `credit-reservations.v1.json`。
-- 倍率来源为目录快照中的供应商 `group_ratio` 表（默认 6h 自动刷新，启动 / 手动 `图像模型 刷新` / 面板刷新均可触发）；`mapping.groupRatio` 仅在探测表缺失时兜底。
+- 倍率来源为目录快照中的供应商 `group_ratio` 表（默认 6h 自动刷新，启动 / 手动 `图像模型 刷新` / 面板刷新均可触发）；`mapping.ratioOverride` 可把预扣上界与结算倍率收窄到具体路由。计费探测（余额位移法）已移除，日志真源是唯一权威扣费来源。
 - `图像充值 @用户 <金额>` 中的金额是**人民币金额**，按 `creditsPerCny`（1 元 = N 平台积分）折算为平台积分后入账；负数视为余额修正。
 - 「每日免费试用模型」下拉从 `modelMappings.modelId` 单选一个模型；只有目标 `modelId` 等于该单选项时才走每日免费通道，管理员 / 永久会员 / 免计费平台除外。
 - `freePlatforms`：命中平台绕过 `reserveCredits` / `settleReservation` / `checkFreeTrialForModel` / 每日免费额度写入，只保留限流与模型访问控制；生成完成只回复图片数量，不显示积分文案。
@@ -119,7 +120,7 @@
 
 - **ChatLuna**（`chatlunaEnabled`）：注册 5 个基础工具 `aigc_generate_image / aigc_edit_image / aigc_apply_style_preset / aigc_get_quota / aigc_list_styles`，每个 style 预设额外注册 `aigc_style_{name}` 动态工具；`chatluna/before-chat` 注入 `[AIGC_CONTEXT]` + `[AIGC_STYLE_CANDIDATES]`；`chatluna/clear-chat-history` 清空对应会话图像上下文。
 - **YesImBot**（`yesimbotEnabled`）：通过 `ctx["yesimbot.tool"]`（ToolService）注册与 ChatLuna 相同能力集的 5 个工具；execute 签名 `({ session, ...params }) → { status, result|error }`；工具返回结果中的 base64 图片 URL 被 `summarizeImageUrl` 替换为占位符，避免撑爆 LLM 上下文。
-- 两个桥接的 `buildRequestContextAndCost` 都透传 `operation`，与命令 / 向导共享同一 contract 结果。
+- 两个桥接的 `buildRequestContextAndCost` 都透传 `operation`，与命令 / 向导共享同一 contract 结果；预扣与结算走 `service/generation-pricing` 与命令 / 向导同口径（simple 固定积分 / auto 目录上界 → 日志真源 → 实际路由公式链）。
 - 两个桥接均随 Koishi 配置热重载自动 enable / disable；未安装对应上游服务时插件启动照常，仅记日志。
 
 ## 模型排行
