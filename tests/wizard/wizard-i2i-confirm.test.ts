@@ -47,6 +47,7 @@ function makeSession(content: string, overrides: Record<string, any> = {}) {
     userId: 'u1',
     username: 'user',
     platform: 'lark',
+    channelId: 'ch-a',
     isDirect: true,
     content,
     quote: undefined,

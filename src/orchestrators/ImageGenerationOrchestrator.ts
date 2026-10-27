@@ -448,12 +448,18 @@ export function createImageGenerationHandlers(
       COMMAND_TIMEOUT_SECONDS * 1000 + graceMs,
       Math.max(COMMAND_TIMEOUT_SECONDS * 1000 + 60_000, (config.apiTimeout || 60) * 1000 * 4),
     )
+    // 频道证据：开始/锁冲突/结束日志统一携带，便于核对输入频道与投递目标
+    const channelEvidence = {
+      channelId: session.channelId ?? '',
+      guildId: session.guildId ?? '',
+      isDirect: session.isDirect ?? null,
+    }
     const requestId = userManager.startTask(userId, taskTtlMs)
     if (!requestId) {
-      detailLog('任务锁冲突', { userId, styleName: options.styleName })
+      detailLog('任务锁冲突', { userId, styleName: options.styleName, ...channelEvidence })
       return formatUserScopedText(session, '任务进行中，请完成后再试', userId, userName)
     }
-    detailLog('任务开始', { userId, requestId, styleName: options.styleName, numImages: options.numImages, ttlMs: taskTtlMs })
+    detailLog('任务开始', { userId, requestId, styleName: options.styleName, numImages: options.numImages, ttlMs: taskTtlMs, ...channelEvidence })
 
     const startedAt = Date.now()
     const timeoutMs = COMMAND_TIMEOUT_SECONDS * 1000
@@ -855,7 +861,7 @@ export function createImageGenerationHandlers(
     } finally {
       generationActive = false
       if (timeoutTimer !== undefined) clearTimeout(timeoutTimer)
-      detailLog('任务结束', { userId, requestId, timeoutFired, durationMs: Date.now() - startedAt })
+      detailLog('任务结束', { userId, requestId, timeoutFired, durationMs: Date.now() - startedAt, ...channelEvidence })
       userManager.endTask(userId, requestId)
     }
   }

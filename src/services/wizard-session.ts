@@ -1,18 +1,25 @@
 /**
  * WizardSessionManager —— 向导状态管理。
  *
- * - 会话键为 `platform:userId` —— 「跟账户走」（用户明确的设计决策）：
- *   每个用户全局有且仅有一条图像生成链路，跨群/私聊共享同一条向导，
- *   避免同一账户并发发起多条生成链路
+ * - 会话键为 `platform:channelId:userId` —— 向导按频道隔离（2026-10-27 串线事故修复）：
+ *   同一账户在不同群/私聊各自独立准备向导，其他频道的消息对本频道向导完全透明。
+ *   「同一账户同一时刻只跑一个生成任务」由 UserManager 的用户级任务锁在编排器层保证，
+ *   与向导状态共享无关（1.3.4 曾把两者绑定为用户级键，导致跨频道串线，已调整）。
  * - 每步超时由配置驱动（与 apiTimeout / 编排器等待提示一致，Bug 3.3）；
- *   超时回收后用户下一次发消息时会收到一次「已超时退出」提醒
+ *   超时回收后用户下一次在原频道发消息时会收到一次「已超时退出」提醒
  * - 提供 start / get / takeIfExpired / touch / cancel / cleanup 操作
  */
 export interface WizardSession {
-  /** 会话键（platform:userId），Map 的 key */
+  /** 会话键（platform:channelId:userId），Map 的 key */
   sessionKey: string
   userId: string
   userName: string
+  /** 启动向导的频道 ID（私聊为平台私聊频道，如 OneBot 的 private:<userId>）；中间件据此二次校验 */
+  channelId?: string
+  /** 启动向导的群/服务器 ID（私聊为空） */
+  guildId?: string
+  /** 是否私聊 */
+  isDirect?: boolean
   /** 当前向导步骤 */
   step: 'await-prompt' | 'model-select' | 'param-resolution' | 'param-select' | 'confirm' | 'generating'
   /** 生成模式 */
@@ -55,6 +62,10 @@ export interface WizardStartOptions {
   prompt?: string
   mode?: boolean
   commandName?: string
+  /** 频道证据：写入会话供中间件校验与日志使用 */
+  channelId?: string
+  guildId?: string
+  isDirect?: boolean
 }
 
 const DEFAULT_STEP_TIMEOUT_MS = 120_000
@@ -118,6 +129,10 @@ export class WizardSessionManager {
     if (lockedOptions?.commandName !== undefined) {
       session.commandName = lockedOptions.commandName
     }
+
+    if (lockedOptions?.channelId !== undefined) session.channelId = lockedOptions.channelId
+    if (lockedOptions?.guildId !== undefined) session.guildId = lockedOptions.guildId
+    if (lockedOptions?.isDirect !== undefined) session.isDirect = lockedOptions.isDirect
 
     this.sessions.set(sessionKey, session)
     return session

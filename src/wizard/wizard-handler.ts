@@ -726,13 +726,26 @@ export function createWizardHandler(params: CreateWizardHandlerParams): WizardHa
   // ─── 对外接口 ──────────────────────────────────────────────────────────────
 
   /**
-   * 向导会话键：platform:userId —— 「跟账户走」。
-   * 每个用户全局有且仅有一条图像生成链路（用户明确的设计决策）：
-   * 跨群/私聊共享同一条向导，避免同一账户并发发起多条生成链路；
-   * 用户在任何频道发消息都会驱动这唯一的向导，「取消」也全局生效。
+   * 向导会话键：platform:channelId:userId —— 向导按频道隔离。
+   * 同一账户在私聊与各个群里各自独立准备向导，其他频道的消息对本频道向导完全透明；
+   * 向导回复、确认与生成结果只投递到启动向导的频道。
+   * 「同一账户同一时刻只跑一个任务」由编排器层的 UserManager 任务锁保证，与向导键无关。
+   * 缺少 channelId 时返回 undefined（安全失败）：命令拒绝启动，中间件放行，
+   * 绝不回退为用户级共享键（2026-10-27 串线事故根因）。
    */
-  function wizardScopeKey(session: Session): string {
-    return `${session.platform}:${session.userId}`
+  function wizardScopeKey(session: Session): string | undefined {
+    const channelId = typeof session.channelId === 'string' && session.channelId ? session.channelId : undefined
+    if (!channelId || !session.userId) return undefined
+    return `${session.platform}:${channelId}:${session.userId}`
+  }
+
+  /** 频道证据字段：统一附加到向导日志，便于事后仅凭插件日志还原消息来源 */
+  function channelFields(session: Session): Record<string, unknown> {
+    return {
+      channelId: session.channelId ?? '',
+      guildId: session.guildId ?? '',
+      isDirect: session.isDirect ?? null,
+    }
   }
 
   function handleCommand(
@@ -746,6 +759,10 @@ export function createWizardHandler(params: CreateWizardHandlerParams): WizardHa
     if (!userId) return Promise.resolve('无法识别用户身份')
     const userName = session.username || session.author?.name || userId
     const scopeKey = wizardScopeKey(session)
+    if (!scopeKey) {
+      logger.warn('向导拒绝启动：缺少频道标识', { userId, platform: session.platform ?? '', command: commandName, ...channelFields(session) })
+      return Promise.resolve('无法识别会话频道，无法启动生成向导')
+    }
 
     // 判断模式（Bug 4：合成图不再错走文生图向导）
     let mode: 'text-to-image' | 'image-to-image' | 'compose-image' = 'text-to-image'
@@ -813,13 +830,16 @@ export function createWizardHandler(params: CreateWizardHandlerParams): WizardHa
       prompt: style?.prompt || undefined,
       mode: !!style?.prompt,
       commandName,
+      channelId: session.channelId,
+      guildId: session.guildId ?? undefined,
+      isDirect: typeof session.isDirect === 'boolean' ? session.isDirect : undefined,
     })
     if ('conflict' in result) {
-      detailLog('启动冲突', { scope: scopeKey, command: commandName, mode })
+      detailLog('启动冲突', { scope: scopeKey, command: commandName, mode, ...channelFields(session) })
       return Promise.resolve(result.message)
     }
     const w = result
-    detailLog('会话启动', { scope: scopeKey, command: commandName, mode, step: w.step, platform: session.platform ?? '' })
+    detailLog('会话启动', { scope: scopeKey, command: commandName, mode, step: w.step, platform: session.platform ?? '', ...channelFields(session) })
 
     // 记录命令行已解析的 flag 类参数
     if (preModifiers.resolution) w.preResolution = preModifiers.resolution
@@ -890,13 +910,15 @@ export function createWizardHandler(params: CreateWizardHandlerParams): WizardHa
     return async (session: Session, next: () => Promise<void | Fragment>): Promise<void | Fragment | string> => {
       const userId = session.userId
       if (!userId) return next()
+      // 缺少频道标识：安全失败，放行；不得回退为用户级键去命中其他频道的向导
       const scopeKey = wizardScopeKey(session)
+      if (!scopeKey) return next()
 
-      // 超时回收提醒（Bug 3.3）：用户超时后第一次发消息时提醒一次，
+      // 超时回收提醒（Bug 3.3）：用户超时后第一次在原频道发消息时提醒一次，
       // 随后放行该消息（新指令等仍可正常执行），不再静默落空
       const expired = wizardSessions.takeIfExpired(scopeKey)
       if (expired) {
-        detailLog('会话超时回收', { scope: scopeKey, step: expired.step, mode: expired.mode })
+        detailLog('会话超时回收', { scope: scopeKey, step: expired.step, mode: expired.mode, ...channelFields(session) })
         await session.send('之前的生成向导已超时退出，请重新发起指令')
         return next()
       }
@@ -906,11 +928,17 @@ export function createWizardHandler(params: CreateWizardHandlerParams): WizardHa
       if (!w) return next()
       if (w.step === 'generating') return next()
 
+      // 二次防御：会话记录的频道必须与当前消息一致，否则视为串线风险，放行且不触碰向导
+      if (w.channelId !== undefined && w.channelId !== session.channelId) {
+        logger.warn('向导频道不一致，放行消息', { scope: scopeKey, wizardChannelId: w.channelId, ...channelFields(session) })
+        return next()
+      }
+
       const parsed = parseMessageImagesAndText(session.content ?? '')
       const text = (parsed.text ?? '').trim()
       const images = parsed.images.map(i => i.attrs?.src).filter(Boolean) as string[]
 
-      const inputSummary = { scope: scopeKey, step: w.step, mode: w.mode, text: text.slice(0, 40), images: images.length }
+      const inputSummary = { scope: scopeKey, step: w.step, mode: w.mode, text: text.slice(0, 40), images: images.length, ...channelFields(session) }
       detailLog('收到输入', inputSummary)
 
       /** 记录步骤处理结果并发送回复（统一出口）。
