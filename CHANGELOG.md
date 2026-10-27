@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.6.13] - 2026-10-27
 
 计划文档：`plans/aka-ai-image-generator-wizard-channel-isolation.md`（工作区级）。潜在版本影响：patch。
 
