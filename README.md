@@ -8,7 +8,8 @@
 
 ## 当前版本状态
 
-- 当前包版本：`2.6.14`（2026-10-27）。
+- 当前包版本：`2.6.15`（2026-12-26）。
+- 供应商账单仅采用请求 ID 精确匹配的记录。遇到超时或响应中断，请先核对供应商消费记录，再决定是否重试。响应头到达前断连时，插件可能无法取得请求 ID。
 - `2.6.2` ~ `2.6.14` 增量：桥接计费与命令同口径、生成请求不再重发、console 监听器鉴权与密钥脱敏、向导按频道隔离；aka-tools 页面与 `get-state` 通道补鉴权；双模式统一顶栏 tab、模型映射改下拉选择、自动推导改为「建议 + 采纳」；结算读数 request-scoped 化消除并发串台；`logLevel: detail` 覆盖向导 / 编排全链路诊断；引导向导修复中间件回复丢失、补步骤前缀、图生图 style 预设先收图。详见 `CHANGELOG.md`。
 - 当前稳定能力：new-api（openlux）完整目录 / 计价 / route；OpenAI、Gemini、Midjourney（Imagine + Blend）、qwen-image-max、grok-imagine 契约精确到操作 / 模型；contract-driven 请求构建与参数补全；显式非法参数 fail-closed；**定价双模式（auto / simple）**：auto 从平台目录自动推导模型价格（USD → 人民币 → 积分 × 加成公式链）并支持日志真源精确结算，simple 为每模型固定积分（`creditCostPerImage`，盈亏自负）；auto 但凭据缺失 / 目录失败自动降级 simple（仅 UI 提示，不回写配置）；auto / guided / advanced 三种交互模式 + `interactionModeOverrides` 平台覆盖；`freePlatforms` 免计费平台绕过积分与试用（保留限流）；单模型每日免费；**动态倍率定价**（目录 `group_ratio` 表：预扣按 enable_groups 上界、结算按 `x-routing-group` 实际分组 + 日志真源优先）；Prompt presets（styles / styleGroups）+ 动态命令热重载；ChatLuna 桥接（5 个基础工具 + 每 style 动态工具 + 上下文注入）；YesImBot 桥接（5 个 AI Agent 工具）；aka-tools 总览 / 配置页（含用量统计）；`图像充值 @用户 人民币金额` 按 `creditsPerCny` 换算。
 - 已实现契约覆盖：newapi OpenAI image create / edit（openai 协议）、newapi Gemini generateContent（gemini 协议）、`newapi.mj.imagine`（文生图 + 参考图垫图）、`newapi.mj.blend`（合成图多图融合）、`newapi.openai.qwen-image-max.generate`（qwen-image-max 系列）、`newapi.openai.grok-imagine.generate`（grok-imagine-image 系列）、OpenAI 官方 create / edit、Gemini 官方 create / edit。

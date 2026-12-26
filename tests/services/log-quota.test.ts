@@ -53,12 +53,12 @@ describe('queryLogQuotaByRequestId', () => {
     expect(result).toEqual({ quota: 8000, group: null })
   })
 
-  test('request_id 未命中 → 返回列表第一条兜底（若存在）', async () => {
+  test('request_id 未命中 → 不得使用其他任务的账单', async () => {
     const fetchLike = (async () => fakeResponse({
       data: { items: [{ quota: 123, request_id: 'other', group: null }] },
     })) as unknown as typeof fetch
     const result = await queryLogQuotaByRequestId(CREDS, 'req-nope', { fetchLike })
-    expect(result).toEqual({ quota: 123, group: null })
+    expect(result).toBeNull()
   })
 
   test('items 为空 → null', async () => {

@@ -17,6 +17,22 @@ function makeCtx(impl: (url: string, config: any) => Promise<unknown>) {
 }
 
 describe('non-idempotent provider calls are not re-submitted', () => {
+  test('truncated responses retain only their own upstream ID and are never resubmitted', async () => {
+    const run = async (id: string) => {
+      const { ctx, http, warn } = makeCtx(async (_, config) => {
+        const headers = new Headers({ 'x-api-request-id': id })
+        await config.responseType(new Response('{"private-payload":', { headers }))
+      })
+      const provider = new OpenAIProvider({ ctx, apiKey: 'k', modelId: 'gpt-image-2', apiBase: 'https://api.test/v1', apiTimeout: 1, loggerName: 't' })
+      await expect(provider.generateImages('cat', '', 1, { contract: GEN, operation: 'text-to-image', contractFields: {}, numImages: 1 } as any))
+        .rejects.toMatchObject({ code: 'PARSE_ERROR' })
+      expect(http).toHaveBeenCalledTimes(1)
+      expect(provider.lastRequestId).toBe(id)
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('private-payload')
+    }
+    await Promise.all([run('req-a'), run('req-b')])
+  })
+
   test('OpenAI generate: timeout is thrown after a single POST (no duplicate upstream billing)', async () => {
     const { ctx, http } = makeCtx(async () => {
       const err: any = new Error('request timeout')

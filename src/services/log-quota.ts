@@ -85,9 +85,8 @@ export async function queryLogQuotaByRequestId(
     if (!data || !data.data) return null
     const list = Array.isArray(data.data) ? data.data : (data.data.items ?? [])
     // 兼容顶层 item.request_id 与 NewAPI/openlux 嵌套在 item.other JSON 字符串内的 request_id
-    const exactMatch = list.find(item => extractItemRequestId(item) === requestId)
-    const match = exactMatch ?? list[0]
-    if (match && typeof match.quota === 'number' && Number.isFinite(match.quota)) {
+    const match = list.find(item => extractItemRequestId(item) === requestId)
+    if (match && typeof match.quota === 'number' && Number.isFinite(match.quota) && match.quota >= 0) {
       return { quota: match.quota, group: match.group ?? null }
     }
     return null

@@ -12,6 +12,7 @@
 
 import { h } from 'koishi'
 import type { Context, Session } from 'koishi'
+import { ProviderError } from '../providers/errors.js'
 import { sanitizeString } from '../providers/utils.js'
 
 import type { Config } from '../shared/config.js'
@@ -471,6 +472,8 @@ export function createImageGenerationHandlers(
     // 顶层超时控制（命令级，与单次 HTTP 超时区分）。
     // Promise.race 不能取消底层 Provider Promise，因此必须让后续回调显式失效，
     // 防止旧请求在命令超时后继续向会话发送图片。
+    const billingWarning = '- 提醒｜供应商可能已计费，请先联系管理员核对，避免重复生成。'
+    let generationStarted = false
     let generationActive = true
     let timeoutFired = false
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined
@@ -583,7 +586,9 @@ export function createImageGenerationHandlers(
             })
             return
           }
+          const sendStarted = Date.now()
           await session.send(h.image(imageUrl))
+          detailLog('图片发送完成', { requestId, index: index + 1, durationMs: Date.now() - sendStarted })
           generatedImages.push(imageUrl)
         } catch (sendError) {
           logger.error('发送图片失败', {
@@ -604,6 +609,7 @@ export function createImageGenerationHandlers(
       // 协议参数补全阶段可能生成 promptAppends（如 MJ --ar / --stylize），
       // 由 shared/generation-setup 统一去重，在此拼接到最终 prompt 尾部。
       const providerPrompt = applyPromptAppends(options.finalPrompt, options.requestContext?.promptAppends)
+      generationStarted = true
       const generationPromise = service.requestProviderImages(
         providerPrompt,
         options.imageUrls,
@@ -798,7 +804,7 @@ export function createImageGenerationHandlers(
       }
       return sendFinalText(
         session,
-        ['生成失败', '', '- 原因｜未返回图片', '- 建议｜稍后重试或调整描述'].join('\n'),
+        ['生成失败', '', '- 原因｜未返回图片', billingWarning].join('\n'),
         userId,
         '发送生成失败提示失败',
         userName,
@@ -836,9 +842,11 @@ export function createImageGenerationHandlers(
 
       const raw = error instanceof Error ? error.message : String(error)
       const message = sanitizeString(raw)
+      const uncertain = generationStarted && (!(error instanceof ProviderError)
+        || ['TIMEOUT', 'PROVIDER_UNAVAILABLE', 'PARSE_ERROR', 'UNKNOWN'].includes(error.code))
       return sendFinalText(
         session,
-        ['生成失败', '', `- 原因｜${message}`].join('\n'),
+        ['生成失败', '', `- 原因｜${message}`, ...(uncertain ? [billingWarning] : [])].join('\n'),
         userId,
         '发送生成失败提示失败',
         userName,

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.6.15] - 2026-12-26
+
+- 供应商账单仅匹配精确请求 ID。未命中时标记查询结果未知，不使用其他任务的账单。
+- OpenAI 和 Gemini 在读取生成响应正文前捕获请求 ID，记录请求、读体和解析耗时。图像命令在超时、断连或交付异常时提醒用户核对计费再重试。
+
 ## [2.6.14] - 2026-10-27
 
 > 从 `feat/console-redesign` 分支单独 cherry-pick 的 P0 / P1 修复（dca3c24），先于控制台改版发布。背景见 `plans/aka-ai-image-generator-system-review-2026-10-20.md`（全系统审查）。

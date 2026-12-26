@@ -126,10 +126,17 @@ function setup(inbox: any[] = []) {
     catalog,
   })
 
-  return { session, sent, providerCalls, handlers }
+  return { session, sent, providerCalls, handlers, service }
 }
 
 describe('图生图输入收集（编排器级）', () => {
+  test('图像请求超时提醒先核对供应商账单', async () => {
+    const { session, handlers, service, sent } = setup([incoming(`<img src="${INTERNAL_IMG}"/>`)])
+    service.requestProviderImages = async () => { throw new Error('request timeout') }
+    const result = await handlers.executeImageToImage(session, undefined, 'test')
+    expect([...sent, result].join(' ')).toContain('供应商可能已计费')
+  })
+
   test('无图 → 等待补发 → 收到 internal: 图片后正常生成并透传 URL（Bug 1 + 2）', async () => {
     const { session, handlers, providerCalls, sent } = setup([incoming(`<img src="${INTERNAL_IMG}"/>`)])
     const result = await handlers.executeImageToImage(session, undefined, '把背景换成蓝色')

@@ -137,29 +137,10 @@ export class GeminiProvider extends BaseImageProvider {
     const allImages: string[] = []
     for (let i = 0; i < numImages; i++) {
       try {
-        const response = await this.callApiOnce<{ data?: unknown; headers?: { get?: (name: string) => string | null } }>(() =>
-          (
-            this.ctx.http as unknown as {
-              (url: string, config: Record<string, unknown>): Promise<{ data?: unknown; headers?: { get?: (name: string) => string | null } }>
-            }
-          )(endpoint, {
-            method: 'POST',
-            data: requestData,
-            // API key 走请求头而非 query：避免 key 进入 URL（错误信息 / 代理访问日志）
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
-            timeout: this.getTimeoutMs(),
-          })
-        )
-
-        // 捕获 new-api 路由分组（x-routing-group），供后生成结算按实际分组倍率计价；
-        // 捕获 request-id（x-api-request-id / x-oneapi-request-id / x-request-id），
-        // 供结算按 /api/log/self 查权威 quota。对齐 openai / midjourney provider。
-        const headers = response?.headers
-        const routingGroup = headers?.get?.('x-routing-group')?.trim()
-        this.lastRoutingGroup = routingGroup && routingGroup.length > 0 ? routingGroup : null
-        this.lastRequestId = extractRequestIdFromHeaders(headers)
-
-        const { images, totalTokens, inputTokens, outputTokens } = parseGeminiResponse(response?.data, this.name, this.logger)
+        const data = await this.postImage<unknown>(endpoint, requestData, {
+          'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey,
+        })
+        const { images, totalTokens, inputTokens, outputTokens } = parseGeminiResponse(data, this.name, this.logger)
         this.lastTotalTokens = totalTokens
         this.lastInputTokens = inputTokens
         this.lastOutputTokens = outputTokens
@@ -340,19 +321,6 @@ function parseGeminiResponse(
   const inputTokens = response.usageMetadata?.promptTokenCount ?? null
   const outputTokens = response.usageMetadata?.candidatesTokenCount ?? null
   return { images, totalTokens, inputTokens, outputTokens }
-}
-
-/** 从响应头提取 new-api request-id(x-api-request-id / x-oneapi-request-id / x-request-id)。 */
-function extractRequestIdFromHeaders(
-  headers: { get?: (name: string) => string | null } | null | undefined,
-): string | null {
-  if (!headers?.get) return null
-  const keys = ['x-api-request-id', 'x-oneapi-request-id', 'x-request-id']
-  for (const key of keys) {
-    const value = headers.get(key)?.trim()
-    if (value) return value
-  }
-  return null
 }
 
 function isContentFilterText(message: string): boolean {

@@ -4,6 +4,7 @@ import {
   AuthenticationError,
   BadRequestError,
   ContentFilterError,
+  ParseError,
   ProviderError,
   RateLimitError,
   TimeoutError,
@@ -148,6 +149,62 @@ export abstract class BaseImageProvider implements ImageProvider {
         ...retryOptions,
       }
     )
+  }
+
+  /** Koishi 在响应头可用后调用 decoder，读体中断时仍能查单。 */
+  protected async postImage<T>(endpoint: string, data: unknown, headers: Record<string, string>): Promise<T> {
+    return this.callApiOnce(async () => {
+      const started = Date.now()
+      let phase = 'await_headers'
+      let requestId: string | null = null
+      const capture = (h?: Headers) => {
+        requestId = h?.get?.('x-api-request-id')?.trim()
+          || h?.get?.('x-oneapi-request-id')?.trim()
+          || h?.get?.('x-request-id')?.trim() || null
+        this.lastRequestId = requestId
+        this.lastRoutingGroup = h?.get?.('x-routing-group')?.trim() || null
+      }
+      const trace = (failed = false) => {
+        if (!failed && !this.shouldLogDetail()) return
+        const id = requestId && /^[a-zA-Z0-9_.:-]{1,160}$/.test(requestId) ? sanitizeString(requestId) : '-'
+        const message = 'provider=%s event=image_http phase=%s elapsed_ms=%d request_id=%s failed=%s'
+        const args = [this.name, phase, Date.now() - started, id, failed]
+        if (failed) this.logger.warn(message, ...args)
+        else this.logger.info(message, ...args)
+      }
+      trace()
+      try {
+        const response = await this.ctx.http(endpoint, {
+          method: 'POST', data, headers, timeout: this.getTimeoutMs(),
+          responseType: async (raw: Response) => {
+            capture(raw.headers)
+            phase = 'read_body'
+            trace()
+            const text = await raw.text()
+            phase = 'parse_json'
+            trace()
+            try {
+              return JSON.parse(text) as T
+            } catch {
+              throw new ParseError('图像响应不是完整的 JSON', { providerName: this.name })
+            }
+          },
+        })
+        if (phase === 'await_headers') capture(response.headers)
+        phase = 'decoded'
+        trace()
+        return response.data as T
+      } catch (error) {
+        // 非 2xx 响应由 Koishi 直接抛出，不经过自定义 decoder。
+        const response = (error as { response?: { headers?: Headers } } | null)?.response
+        if (response) {
+          phase = 'http_error'
+          capture(response.headers)
+        }
+        trace(true)
+        throw error
+      }
+    })
   }
 
   /**
